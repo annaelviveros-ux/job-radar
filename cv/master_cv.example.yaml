@@ -1,0 +1,53 @@
+# FACT BANK (fictional example): the complete record of what is true about you, in one language.
+# Copy to master_cv.yaml, then replace everything with your own facts.
+# Rules:
+#   - Add a fact here FIRST, then copy it into the CVs that need it. render.sh refuses a CV with a number that is not here.
+#   - Every fact gets a "# source:" comment (certificate, contract, email, link).
+#   - Keep qualifiers: "in progress", "accepted", "result pending". Never round up a title, a number or a language level.
+#   - Leave out: photo, ID numbers, date of birth, salary, home address.
+cv:
+  name: Alex Rivera
+  headline: Master CV
+  location: City, Country
+  email: alex.rivera@example.com
+  phone: "+1 202-555-0100"
+  sections:
+    Education:
+      # source: enrollment certificate (example)
+      - name: M.A. in Learning Sciences, Example University
+        date: 2025–present
+        highlights:
+          - Thesis on feedback in online courses (in progress; expected 2027).
+      # source: degree certificate (example)
+      - name: B.A. in Humanities, Example University
+        date: 2019–2023
+    Experience:
+      # source: contract (example)
+      - name: Research Assistant, Online Feedback Study, Example University
+        date: 2025–present
+        highlights:
+          - Ran 12 interviews and coded the transcripts with a shared codebook.
+      # source: employer letter (example)
+      - name: Humanities Teacher, Acme School
+        date: 2023–2025
+        highlights:
+          - Taught grades 9 to 11 and designed 3 course units.
+      # source: published guide (example)
+      - name: Freelance Content Editor
+        date: 2022–2023
+        highlights:
+          - Edited learning guides for a small publisher.
+    Courses and Certificates:
+      # source: course certificate (example)
+      - Introduction to Data Analysis with Python, Example Online Academy (2024)
+    Skills:
+      - label: Research
+        details: Interviews, qualitative coding, survey design
+      - label: Tools
+        details: Spreadsheets, Python (introductory course), learning-management systems
+    Languages:
+      # A CEFR level (A1 to C2) only with a certificate: render.sh rejects any level not listed here.
+      - label: English
+        details: Native
+      - label: Spanish
+        details: Intermediate

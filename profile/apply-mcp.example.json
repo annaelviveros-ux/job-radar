@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--browser=chrome",
+        "--user-data-dir=/ABSOLUTE/PATH/TO/job-radar/.browser-profile",
+        "--config=/ABSOLUTE/PATH/TO/job-radar/profile/apply-browser.json",
+        "--secrets=/ABSOLUTE/PATH/TO/job-radar/profile/private/apply.env",
+        "--output-dir=/ABSOLUTE/PATH/TO/job-radar/output/applications",
+        "--ignore-roots"
+      ]
+    }
+  }
+}

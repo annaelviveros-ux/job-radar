@@ -1,0 +1,46 @@
+# title: Industry CV, English
+# use: General remote roles (research assistant, learning design, content)
+# max_pages: 1
+# Fictional example. Copy to cv_industry_en.yaml. Every line rephrases a fact from master_cv.yaml; add no number or claim that is not there.
+cv:
+  name: Alex Rivera
+  location: City, Country
+  email: alex.rivera@example.com
+  phone: "+1 202-555-0100"
+  sections:
+    Profile:
+      - Researcher and educator (M.A. in Learning Sciences in progress) with experience in interviews, teaching and course design.
+    Experience:
+      - name: Research Assistant, Online Feedback Study, Example University
+        date: 2025–present
+        highlights:
+          - Ran 12 interviews and coded the transcripts with a shared codebook.
+      - name: Humanities Teacher, Acme School
+        date: 2023–2025
+        highlights:
+          - Taught grades 9 to 11 and designed 3 course units.
+      - name: Freelance Content Editor
+        date: 2022–2023
+        highlights:
+          - Edited learning guides for a small publisher.
+    Education:
+      - name: M.A. in Learning Sciences, Example University (in progress)
+        date: 2025–present
+      - name: B.A. in Humanities, Example University
+        date: 2019–2023
+    Skills:
+      - label: Research
+        details: Interviews, qualitative coding, survey design
+      - label: Tools
+        details: Spreadsheets, Python (introductory course), learning-management systems
+      - label: Languages
+        details: "English: Native; Spanish: Intermediate"
+
+settings:
+  render_command:
+    design: design.yaml
+    output_folder: .build
+    pdf_path: out/cv_industry_en.pdf
+    dont_generate_html: true
+    dont_generate_png: true
+  pdf_title: Alex Rivera - CV

@@ -1,0 +1,31 @@
+# Your settings and personal data: never commit these
+config.json
+config.json.*
+profile/private/
+profile/evidence/
+profile/*.md
+!profile/*.example.md
+profile/apply-mcp.json
+output/
+.browser-profile/
+
+# Your CVs (only the fictional *.example files are tracked)
+cv/master_cv.yaml
+cv/cv_*.yaml
+!cv/cv_*.example.yaml
+cv/ficha_postulacion.md
+cv/*.docx
+cv/tailored/
+cv/out/
+cv/.venv/
+cv/.build/
+cv/.out.stage.*/
+
+# Fetched jobs, tracker state, logs
+ui/data/*.json
+ui/data/.status.lock
+.fetch.lock
+*.log
+
+.DS_Store
+__pycache__/
