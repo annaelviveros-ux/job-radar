@@ -3,7 +3,7 @@
 Long-term job search system for one person. Use it, extend it, keep it truthful.
 
 ## Map
-- `jobs.py fetch` reads ~41 sources in parallel (remote boards, company ATS boards, UN/UNESCO/IDB/OECD, academic boards, and Chilean portals switchable in `chile_sources`) → `ui/data/jobs.json`. An LLM scores new or changed jobs through the local CLI in `llm_cli` (`claude` or `codex`; no API key needed). If scoring fails, `ui/data/runs.json` records `llm_error` (sign-in expired: `claude setup-token` or `codex login`).
+- `jobs.py fetch` reads ~46 sources in parallel (remote boards, Idealist, Welcome to the Jungle, Working Nomads, HN Who is hiring, 4 Day Week, company ATS boards, UN/UNESCO/IDB/OECD, academic boards, and Chilean portals switchable in `chile_sources`) → `ui/data/jobs.json`. An LLM scores new or changed jobs through the local CLI in `llm_cli` (`claude` or `codex`; no API key needed). If scoring fails, `ui/data/runs.json` records `llm_error` (sign-in expired: `claude setup-token` or `codex login`).
 - `jobs.py serve`: UI at http://127.0.0.1:8765 (search, shortcuts, Fetch, Auto-apply, read-only Bitácora tab). Pipeline state: `ui/data/status.json`.
 - `config.json` (from `config.example.json`): the candidate `profile` used for scoring, keywords, penalties, geo rules, company boards, `manual_orgs`. Run `python3 jobs.py selftest` after any change.
 - `cv/master_cv.yaml` is the **fact bank**: every CV claim must trace to it, and every new fact goes there first with a `# source:` comment.

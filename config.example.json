@@ -409,7 +409,15 @@
       "edmentum",
       "amiralearning",
       "d2l",
-      "lokalise"
+      "lokalise",
+      "ixllearning",
+      "skillsoft",
+      "seesaw",
+      "clever",
+      "learneo",
+      "arizeai",
+      "aclu",
+      "heygen"
     ],
     "ashby": [
       "openai",
@@ -443,7 +451,14 @@
       "magicschool",
       "synthesia",
       "phrase",
-      "mistral.ai"
+      "mistral.ai",
+      "docebo",
+      "writer",
+      "notion",
+      "replit",
+      "langchain",
+      "llamaindex",
+      "v7labs.com"
     ],
     "lever": [
       "rws",
@@ -456,7 +471,8 @@
       "superannotate",
       "noodle",
       "edpuzzle",
-      "articulate"
+      "articulate",
+      "panopto"
     ],
     "lever_eu": [
       "lionbridge"
@@ -516,6 +532,6 @@
     "puc": true
   },
   "chile_local": "santiago|providencia|las condes|ñuñoa|nunoa|vitacura|lo barnechea|la reina|macul|pe[nñ]alol|la florida|maip|san miguel|estaci[oó]n central|recoleta|independencia|huechuraba|quilicura|san joaqu|puente alto|quinta normal|colina|chicureo|lo prado|cerro navia|pudahuel|renca|conchal[ií]|la cisterna|el bosque|san ram[oó]n|la granja|la pintana|lo espejo|pedro aguirre cerda|cerrillos|padre hurtado|lampa|buin|san bernardo|talagante|pe[nñ]aflor|regi[oó]n metropolitana|remoto|teletrabajo|online|todo chile",
-  "geo_allow": "\\b(?:worldwide|anywhere|global|latam|latin|latinoam[eé]rica|south america|americas|chile|fully remote|remoto|teletrabajo|home[- ]?based|virtual|online)\\b|\\bsantiago\\b(?!\\s+de\\s+compostela)|^remote$|^$",
+  "geo_allow": "\\b(?:worldwide|anywhere(?!\\s+(?:with)?in\\s+(?!the\\s+world))|global|latam|latin|latinoam[eé]rica|south america|americas|chile|fully remote|remoto|teletrabajo|home[- ]?based|virtual|online)\\b|\\bsantiago\\b(?!\\s+de\\s+compostela)|^remote$|^$",
   "llm_model": "claude-opus-5-6"
 }

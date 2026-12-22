@@ -1,8 +1,8 @@
 # Job Radar
 
-A job search assistant that runs on your own computer. Every day it reads about 41 public job sources in parallel, drops what cannot work for you, has an LLM score the rest against your profile, and shows the result at **http://127.0.0.1:8765**.
+A job search assistant that runs on your own computer. Every day it reads about 46 public job sources in parallel, drops what cannot work for you, has an LLM score the rest against your profile, and shows the result at **http://127.0.0.1:8765**.
 
-- **Sources:** remote boards, company career pages (Greenhouse, Ashby, Lever, Workable, Teamtailor, Rippling), UN / UNESCO / IDB / OECD, academic boards, and Chilean portals you can switch off.
+- **Sources:** remote boards (including Idealist, Welcome to the Jungle, Working Nomads, HN "Who is hiring?" and 4 Day Week), company career pages (Greenhouse, Ashby, Lever, Workable, Teamtailor, Rippling), UN / UNESCO / IDB / OECD, academic boards, and Chilean portals you can switch off.
 - **Scoring without an API key:** it uses the `claude` or `codex` CLI you are already signed in to.
 - **Local web UI:** search, keyboard shortcuts, one-click Fetch, and a Bitácora tab (a logbook of the applications you sent).
 - **Optional:** CVs cut only from a fact bank you control, and `/apply`, which fills portal forms in a Playwright browser.
@@ -60,7 +60,7 @@ The app started in Chile, so change these:
 5. Adjust `ats`, `spoken_languages` and `unspoken_languages`.
 6. In `queries`, empty the `getonbrd` and `remotoslatam` lists, which cover Latin America. Himalayas is searched for jobs open to Chile: empty its list too, or change `country=CL` in `src_himalayas` and the UTC offsets in `tz_ok` (`jobs.py`).
 
-Still Chilean in the code: date-only deadlines end at midnight in Santiago (`SANTIAGO` in `jobs.py`), Jobicy also asks for its Latin America list, the UI has a Chile tab, and **Login Chrome** opens Chilean portals (`LOGIN_URLS`).
+Still Chilean in the code: date-only deadlines end at midnight in Santiago (`SANTIAGO` in `jobs.py`), Jobicy also asks for its Latin America list, Idealist, Welcome to the Jungle, Working Nomads, HN and 4 Day Week keep only remote jobs open worldwide, to Latin America or to Chile (HN also keeps remote jobs that name no region), the UI has a Chile tab, and **Login Chrome** opens Chilean portals (`LOGIN_URLS`).
 
 ## Optional: run it every day (macOS)
 

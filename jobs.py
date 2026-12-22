@@ -1839,6 +1839,191 @@ def src_remotoslatam(cfg):
     return [j for c in countries for j in feed(f"remotoslatam/{c}", lambda c=c: one(c))]
 
 
+# ---------- international remote boards: NGOs, startups, content, ops ----------
+
+LATAM_CC = {"AR": "Argentina", "BO": "Bolivia", "BR": "Brazil", "CL": "Chile", "CO": "Colombia", "CR": "Costa Rica", "DO": "Dominican Republic",
+            "EC": "Ecuador", "GT": "Guatemala", "HN": "Honduras", "MX": "Mexico", "NI": "Nicaragua", "PA": "Panama", "PE": "Peru",
+            "PY": "Paraguay", "SV": "El Salvador", "UY": "Uruguay", "VE": "Venezuela"}
+# "anywhere in the United States" is not open; "anywhere in the world" is
+ANYWHERE = r"anywhere(?!\s+(?:with)?in\s+(?!the\s+world))"
+REMOTE_OPEN = re.compile(rf"\b(?:world-?wide|{ANYWHERE}|global(?:ly)?|latam|latin\s+america|south\s+america|(?<!north )americas|amer|chile)\b", re.I)
+
+
+def _algolia(app, key, index, body, fields, headers=None):
+    body = {**body, "attributesToRetrieve": fields, "attributesToHighlight": [], "attributesToSnippet": []}   # full hits carry highlighted copies: twice the size
+    return json.loads(get(f"https://{app}-dsn.algolia.net/1/indexes/{index}/query", data=json.dumps(body).encode(),
+                          headers={"X-Algolia-Application-Id": app, "X-Algolia-API-Key": key, "Content-Type": "application/json", **(headers or {})})).get("hits") or []
+
+
+def src_idealist(cfg):
+    """Idealist (NGOs, nonprofits, education): remote-worldwide, remote in Latin America, and any post in Chile."""
+    def _fetch():
+        raw_count(0)
+        # public search-only key from the idealist.org frontend; US-only remote posts (300+) are filtered on the server, their text made this call take a minute
+        places = " OR ".join(f"{k}:{c}" for c in LATAM_CC for k in ("country", "remoteCountry"))
+        hits = _algolia("NSV3AUESS7", "c2730ea10ab82787f2f3cc961e8c1e06", "idealist7-production",
+                        {"query": "", "hitsPerPage": 1000, "filters": f"type:JOB AND (locationType:REMOTE OR country:CL) AND (remoteZone:WORLD OR {places})"},
+                        ["name", "url", "orgName", "locationType", "remoteZone", "remoteCountry", "country", "city", "description", "published", "expires",
+                         "salaryMinimum", "salaryMaximum", "salaryCurrency", "salaryPeriod"])
+        out = []
+        for h in hits:
+            path = (h.get("url") or {}).get("en") or (h.get("url") or {}).get("es")
+            if not (h.get("name") and path):
+                continue
+            raw_count(1)
+            cc, remote = h.get("remoteCountry") or h.get("country"), h.get("locationType") == "REMOTE"
+            if remote and h.get("remoteZone") == "WORLD":
+                loc = "Remote, Worldwide"
+            elif cc == "CL":
+                loc = "Remote, Chile" if remote else ", ".join(x for x in (h.get("city"), "Chile") if x)
+            elif remote and cc in LATAM_CC:
+                loc = f"Remote, LATAM ({LATAM_CC[cc]})"
+            else:
+                continue
+            out.append(job("idealist", h.get("objectID"), h["name"], h.get("orgName"), "https://www.idealist.org" + path, loc, h.get("description"),
+                           ts(h.get("published")), money(h.get("salaryMinimum"), h.get("salaryMaximum"), h.get("salaryCurrency") or "USD", (h.get("salaryPeriod") or "").lower()),
+                           closes=h.get("expires")))
+        return out
+    return feed("Idealist", _fetch)
+
+
+# the index has no worldwide flag: full-remote posts with a Latin American office, plus phrase searches re-checked against the ad's own words
+WTTJ_PHRASES = ("worldwide", "work from anywhere", "remote from anywhere", "anywhere in the world", "latin america", "latam", "south america", "americas")
+WTTJ_OPEN = re.compile(rf"\b(?:remote(?:ly)?[\s,(-]+(?:role\s+|work\s+)?(?:from\s+)?(?:world-?wide|{ANYWHERE})|world-?wide\s+remote|remote\s+work\s+is\s+available\s+world-?wide|"
+                       rf"work(?:ing)?[\s-]+(?:remotely[\s-]+)?from[\s-]+{ANYWHERE}|anywhere\s+in\s+the\s+world|"
+                       r"(?:remote|based|located|living)\s+(?:\w+\s+){0,2}?(?:in|from|across|within)\s+(?:the\s+)?(?:latin\s+america|latam|south\s+america|americas))\b", re.I)
+WTTJ_TITLE = re.compile(r"\b(?:latam|latin\s+america|south\s+america|(?<!north )americas)\b", re.I)
+
+
+def src_wttj(cfg):
+    """Welcome to the Jungle: full-remote English/Spanish posts open worldwide or to Latin America."""
+    def _fetch():
+        raw_count(0)
+        base, hits = "remote:fulltime AND (language:en OR language:es)", {}
+        searches = [("", base + " AND (" + " OR ".join(f"offices.country_code:{c}" for c in LATAM_CC) + ")")] + [(f'"{q}"', base) for q in WTTJ_PHRASES]
+        for q, flt in searches:
+            for h in _algolia("CSEKHVMS53", "4bd8f6215d0cc52b26430765769e65a0", "wttj_jobs_production_en",
+                              {"query": q, "advancedSyntax": True, "hitsPerPage": 200, "filters": flt},
+                              ["name", "slug", "organization.name", "organization.slug", "summary", "key_missions", "profile", "offices", "published_at",
+                               "salary_minimum", "salary_maximum", "salary_currency", "salary_period"], {"Referer": "https://www.welcometothejungle.com/"}):
+                hits[h.get("objectID")] = h
+            time.sleep(0.3)
+        out = []
+        for h in hits.values():
+            org = h.get("organization") or {}
+            if not (h.get("name") and h.get("slug") and org.get("slug")):
+                continue
+            raw_count(1)
+            text = "\n\n".join(x for x in (h.get("summary"), "\n".join(h.get("key_missions") or []), h.get("profile")) if x)
+            offices = h.get("offices") or []
+            latam = [LATAM_CC[o["country_code"]] for o in offices if o.get("country_code") in LATAM_CC]
+            said = WTTJ_TITLE.search(h["name"]) or WTTJ_OPEN.search(plain(text))
+            if "Chile" in latam:
+                loc = "Remote, Chile"
+            elif latam:
+                loc = f"Remote, LATAM ({', '.join(dict.fromkeys(latam))})"
+            elif said:   # quote the ad and keep the office country, so the scorer can judge a US-only "work from anywhere" perk
+                loc = f"Remote, \"{said.group(0)}\" (office: {', '.join(dict.fromkeys(o.get('country') or '' for o in offices[:4]))})"
+            else:
+                continue
+            out.append(job("wttj", h.get("objectID"), h["name"], org.get("name"), f"https://www.welcometothejungle.com/en/companies/{org['slug']}/jobs/{h['slug']}",
+                           loc, text, ts(h.get("published_at")), money(h.get("salary_minimum"), h.get("salary_maximum"), h.get("salary_currency") or "EUR", h.get("salary_period") or "")))
+        return out
+    return feed("Welcome to the Jungle", _fetch)
+
+
+def src_workingnomads(cfg):
+    def _fetch():
+        items = [it for it in get_json("https://www.workingnomads.com/api/exposed_jobs/") if it.get("title") and it.get("url")]
+        raw_count(len(items))
+        return [job("workingnomads", it["url"].rstrip("/").rsplit("/", 1)[-1], it["title"], it.get("company_name"), it["url"], it.get("location"),
+                    f"{it.get('description') or ''}\n{it.get('category_name') or ''}: {it.get('tags') or ''}", ts(it.get("pub_date")))
+                for it in items if REMOTE_OPEN.search(it.get("location") or "")]
+    return feed("Working Nomads", _fetch)
+
+
+# a place named in a "Who is hiring" header limits the remote role to it, unless the header also says worldwide/LatAm/Americas ("US timezones" is fine from Chile)
+HN_PLACE = re.compile(r"(?-i:\b(?:US|USA|U\.S\.(?:A\.)?|UK|EU|EMEA|APAC|CET|CEST|NYC|SF|CA|NY|TX|BC|ON)(?![\w$])(?!(?<=US)\s+[Tt]ime\s?[Zz]ones?\b)|,\s(?!AI|ML|QA|UX|UI|PM|VP|HR|IT|BI)[A-Z]{2}\b)|"
+                      r"\b(?:united\s+states|united\s+kingdom|europe\w*|north\s+america|canada|india|japan|china|germany|berlin|france|paris|spain|portugal|italy|netherlands|"
+                      r"amsterdam|switzerland|zurich|austria|poland|greece|sweden|denmark|norway|finland|ireland|israel|singapore|australia|new\s+zealand|london|"
+                      r"san\s+francisco|new\s+york|seattle|chicago|boston|austin|los\s+angeles|toronto|vancouver|sydney)\b", re.I)
+HN_ROLE = re.compile(r"engineer|develop|manager|design|scientist|research|writer|editor|teacher|tutor|content|curriculum|analyst|specialist|architect|lead\b|head\s+of|"
+                     r"founding|founder|product|marketing|sales|support|operations|community|recruit|intern\b|advocate|\broles?\b|positions?|generalist|consult", re.I)
+HN_NOISE = re.compile(r"https?://|www\.|\bremote\b|on-?site|hybrid|full[\s-]?time|part[\s-]?time|contract|visa|equity|[$€£₹]|^\W*[\w-]+\.(?:com|io|ai|org|dev|co)\W*$", re.I)
+HN_EMAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+
+
+def _hn_job(c):
+    """One top-level "Who is hiring" comment -> (parsed, job or None). Header: Company | Role | Location | REMOTE | ..."""
+    raw = re.sub(r'<a\s[^>]*href="([^"]*)"[^>]*>.*?</a>', r"\1", c.get("comment_text") or "", flags=re.S)   # HN shortens link text
+    head = plain(raw.split("<p>")[0]).split("\n")[0]
+    segs = [x.strip() for x in (head.split("|") if "|" in head else re.split(r"\s[–—]\s", head)) if x.strip()]
+    if len(segs) < 2 or re.match(r"(?:location\s*:|seeking\s+work)", head, re.I):
+        return False, None
+    rest = " | ".join(segs[1:])
+    opened = REMOTE_OPEN.search(rest)
+    if not re.search(r"\bremote\b", head, re.I) or re.search(r"\b(?:not|some)\s+remote\b", head, re.I) or (HN_PLACE.search(rest) and not opened):
+        return True, None
+    named = [x for x in segs[1:] if not HN_NOISE.search(x)]
+    title = next((x for x in named if HN_ROLE.search(x)), None) or next((x for x in segs[1:] if HN_ROLE.search(x)), None) or "Multiple roles"
+    text = re.sub(r"\s*[\[({]\s*dot\s*[\])}]\s*", ".", re.sub(r"\s*[\[({]\s*at\s*[\])}]\s*", "@", plain(raw), flags=re.I), flags=re.I)
+    mail = re.search(HN_EMAIL, text)
+    if mail:
+        text += f"\n\nApply by email: {mail.group(0)}"   # wording DIRECT_EMAIL_APPLY_RE knows: goes to Borradores (draft over auto-apply)
+    where = "Americas" if opened and opened.group(0).lower() == "amer" else opened and opened.group(0)
+    company = re.sub(r"\s*(?:\([^)]*\)|https?://\S+)", "", segs[0]).strip(" :-") or segs[0]
+    return True, job("hn_hiring", c.get("objectID"), title[:140], company, f"https://news.ycombinator.com/item?id={c.get('objectID')}",
+                     f"Remote, {where}" if where else "Remote", text, ts(c.get("created_at")))
+
+
+def src_hn_hiring(cfg):
+    """Latest Hacker News "Ask HN: Who is hiring?" thread: remote roles not limited to a country or region outside Latin America."""
+    def _fetch():
+        api = "https://hn.algolia.com/api/v1/search_by_date?tags="
+        # the same account also posts "Who wants to be hired?" (candidates) each month
+        sid = next((h["objectID"] for h in get_json(f"{api}story,author_whoishiring&hitsPerPage=3").get("hits", []) if "who is hiring" in (h.get("title") or "").lower()), None)
+        if not sid:
+            raise ValueError("no 'Who is hiring?' thread among the latest 3 whoishiring stories")
+        got = [_hn_job(c) for c in get_json(f"{api}comment,story_{sid}&hitsPerPage=1000").get("hits", []) if str(c.get("parent_id")) == str(sid)]
+        raw_count(sum(ok for ok, _ in got))
+        return [j for _, j in got if j]
+    return feed("HN Who is hiring", _fetch)
+
+
+def src_fourdayweek(cfg):
+    """4dayweek.io: location=chile returns posts open to Chile plus worldwide-remote ones; the list has no description, so one detail call per recent post."""
+    def _fetch():
+        raw_count(0)
+        out = []
+        for page in range(1, 4):
+            d = get_json(f"https://4dayweek.io/api/jobs?location=chile&limit=100&page={page}")
+            for it in d.get("jobs") or []:
+                if not (it.get("title") and it.get("slug")):   # the newest posts are "locked" (no company or link) for about two days
+                    continue
+                raw_count(1)
+                pub, remote = ts(it.get("posted")), it.get("work_arrangement") == "remote"
+                places = it.get("locations") or []
+                cl = next((l for l in places if l.get("country") == "Chile"), None)
+                latam = [l["country"] for l in places if l.get("country") in LATAM_CC.values()]
+                if it.get("is_expired") or (pub and NOW - pub > timedelta(days=cfg["max_age_days"])) or not (cl or remote and (latam or not places)):
+                    continue
+                if remote:
+                    loc = "Remote, Chile" if cl else f"Remote, LATAM ({', '.join(latam[:3])})" if latam else "Remote, Worldwide"
+                else:
+                    loc = ", ".join(x for x in (cl.get("city"), "Chile") if x)
+                try:
+                    text = (get_json(f"https://4dayweek.io/api/jobs/{it['slug']}").get("job") or {}).get("description") or ""
+                except Exception:
+                    text = ""   # list fields alone still score
+                time.sleep(0.3)
+                out.append(job("fourdayweek", it.get("id"), it["title"], it.get("company_name"), f"https://4dayweek.io/job/{it['slug']}", loc,
+                               f"{text}\n\nWork arrangement: {it.get('work_arrangement') or ''} · {it.get('category') or ''} · {it.get('level') or ''}", pub))
+            if not d.get("has_more"):
+                break
+        return out
+    return feed("4 Day Week", _fetch)
+
+
 SOURCES = {"getonbrd": src_getonbrd, "himalayas": src_himalayas, "jobicy": src_jobicy,
            "remoteok": src_remoteok, "wwr": src_wwr, "remotive": src_remotive,
            "ats": src_ats, "orgs": src_orgs, "un": src_un, "ajo": src_ajo,
@@ -1850,7 +2035,8 @@ SOURCES = {"getonbrd": src_getonbrd, "himalayas": src_himalayas, "jobicy": src_j
            "madgex": src_madgex, "philevents": src_philevents, "jobbnorge": src_jobbnorge, "jobtech": src_jobtech, "cnrs": src_cnrs,
            "80k": src_80k, "remotoslatam": src_remotoslatam,
            "talentoalaula": src_talentoalaula, "empleosconproposito": src_empleosconproposito, "anid": src_anid, "chile_research": src_chile_research,
-           "aisafety": src_aisafety, "predoc": src_predoc, "worldwide": src_worldwide, "academics_de": src_academics_de, "nordic_extra": src_nordic_extra}
+           "aisafety": src_aisafety, "predoc": src_predoc, "worldwide": src_worldwide, "academics_de": src_academics_de, "nordic_extra": src_nordic_extra,
+           "idealist": src_idealist, "wttj": src_wttj, "workingnomads": src_workingnomads, "hn_hiring": src_hn_hiring, "fourdayweek": src_fourdayweek}
 _REAL_SOURCES = SOURCES
 
 
@@ -1905,26 +2091,29 @@ MANUAL_UNIVERSITY_SOURCES = {"uchile", "uah", "udp", "puc"}   # universities' ow
 MANUAL_ATS_FEEDS = {
     "anthropic", "aisi", "givewell", "openai", "bluedot", "redwoodresearch",
     "far.ai", "centreforeffectivealtruism", "coefficientgiving", "constellation",
-    "apolloresearch", "metr", "epoch-ai", "empleo.oei.int", "pai-job-board",
+    "apolloresearch", "metr", "epoch-ai", "empleo.oei.int", "pai-job-board", "aclu",
 }
 MANUAL_RESEARCH_TITLE_RE = re.compile(r"\bresearch\s+scientist\b", re.I)
 MANUAL_POLICY_ORGS_RE = re.compile(
     r"\b(?:anthropic|openai|deepmind|bluedot(?:\s+impact)?|80,?000\s+hours|apollo\s+research|"
     r"redwood\s+research|partnership\s+on\s+ai|ai\s+security\s+institute|far\.?ai|epoch\s+ai|"
     r"centre\s+for\s+effective\s+altruism|givewell|coefficient\s+giving|"
+    r"aclu|american\s+civil\s+liberties\s+union|the\s+future\s+society|institute\s+for\s+global\s+affairs|"
+    r"brookings|atlantic\s+council|center\s+for\s+ai\s+safety|future\s+of\s+life\s+institute|govai|cent(?:re|er)\s+for\s+the\s+governance\s+of\s+ai|"
     r"cenia|centro\s+nacional\s+de\s+inteligencia\s+artificial|"
     r"centro\s+de\s+estudios\s+p[úu]blicos|espacio\s+p[úu]blico|horizontal\s+chile|centro\s+de\s+estudios\s+horizontal|ciper|"
     r"libertad\s+y\s+desarrollo|fundaci[oó]n\s+sol|educaci[oó]n\s+2020|fundaci[oó]n\s+chile)\b"
-    r"|(?-i:\b(?:METR|AISI|CEP)\b)|^\s*(?:horizontal|constellation)\s*$", re.I)
+    r"|(?-i:\b(?:METR|AISI|CEP|RAND)\b)|^\s*(?:horizontal|constellation)\s*$", re.I)
 MANUAL_PUBLIC_ORGS_RE = re.compile(
     r"\b(?:unesco|oecd|ocde|inter-?american\s+development\s+bank|banco\s+interamericano\s+de\s+desarrollo|cepal|eclac|"
-    r"united\s+nations|naciones\s+unidas|undp|pnud|unicef|world\s+bank|banco\s+mundial|"
+    r"united\s+nations|naciones\s+unidas|un\s+women|undp|pnud|unicef|world\s+bank|banco\s+mundial|"
+    r"world\s+health\s+organi[sz]ation|international\s+labou?r\s+organi[sz]ation|organi[sz]ation\s+of\s+american\s+states|"
     r"fao|acnur|unhcr|organizaci[oó]n\s+internacional\s+del\s+trabajo|"
     r"municipalidad|corporaci[oó]n\s+municipal|gobierno\s+regional|gobierno\s+de\s+chile|servicio\s+de\s+salud|"
     r"mineduc|ministerio|subsecretar[ií]a|"
     r"agencia\s+de\s+calidad|cnachile|comisi[oó]n\s+nacional\s+de\s+acreditaci[oó]n|"
     r"demre|anid|biblioteca\s+del\s+congreso|cft\s+estatal|servicio\s+local\s+de\s+educaci[oó]n)\b"
-    r"|(?-i:\b(?:IDB|BID|CAF|OEI|CNA|SLEP|OIT|OPS|ONU|OIM|OMS|UNOPS|JUNJI|JUNAEB)\b)", re.I)
+    r"|(?-i:\b(?:IDB|BID|CAF|OEI|CNA|SLEP|OIT|OPS|ONU|OIM|OMS|WHO|UNOPS|UNFPA|ILO|OAS|JUNJI|JUNAEB)\b)", re.I)
 MANUAL_AI_POLICY_TITLE_RE = re.compile(
     r"\b(?:ai\s+(?:safety|ethics|policy|governance|alignment)|(?:[ée]tica|gobernanza|pol[ií]tica)\s+de\s+(?:la\s+)?ia|"
     r"responsible\s+ai|fellowship)\b", re.I)
@@ -3437,6 +3626,90 @@ def _new_sources_selftest(cfg):
         get, time.sleep = real_get9, real_sleep9
 
 
+def _remote_intl_selftest(cfg):
+    """International remote boards added 2026-12-21; fixtures trimmed from live responses."""
+    global get
+    now_s = int(NOW.timestamp())
+    ide = lambda i, name, org, **k: {"objectID": i, "name": name, "orgName": org, "url": {"en": f"/en/nonprofit-job/{i}"}, "locationType": "REMOTE", "remoteZone": "COUNTRY",
+                                     "remoteCountry": None, "country": None, "city": None, "published": now_s, "expires": None, "description": "Education research and curriculum", **k}
+    idealist = {"hits": [
+        ide("w", "Curriculum Researcher", "CIVICUS", remoteZone="WORLD", salaryMinimum="50000.00", salaryMaximum="60000.00", salaryCurrency="USD", salaryPeriod="YEAR"),
+        ide("un", "Education Researcher", "UNICEF", remoteZone="WORLD"), ide("think", "Education Researcher", "American Civil Liberties Union", remoteZone="WORLD"),
+        ide("us", "Education Researcher", "Bellwether", remoteCountry="US", country="US"), ide("ar", "Education Researcher", "Ashoka", remoteCountry="AR", country="AR"),
+        ide("cl", "Education Researcher", "Fundación X", locationType="ONSITE", remoteZone=None, country="CL", city="Santiago"),
+        {"objectID": "bad", "name": "No link"}]}
+    us, co = {"country": "United States", "country_code": "US"}, {"country": "Colombia", "country_code": "CO"}
+    wt = lambda i, name, summary, *offices: {"objectID": i, "name": name, "slug": f"{i}_x", "organization": {"name": "Acme", "slug": "acme"}, "summary": summary, "key_missions": ["Do it"],
+                                             "profile": None, "offices": list(offices), "published_at": "2026-12-19T10:00:00Z"}
+    wttj_office = {"hits": [wt("co", "UX Researcher", "User research", co)]}
+    wttj_text = {"hits": [wt("co", "UX Researcher", "User research", co), wt("any", "Curriculum Writer", "The role is remote worldwide, working US hours.", us),
+                          wt("cust", "Curriculum Writer", "Serve customers worldwide.", us), wt("usonly", "Curriculum Writer", "Remote work from anywhere in the US.", us),
+                          wt("na", "Marketing Lead (North Americas)", "Lead.", us), wt("am", "Curriculum Specialist (Americas)", "Lead.", us)]}
+    nomads = [{"url": f"https://www.workingnomads.com/job/go/{n}/", "title": "Curriculum Writer", "company_name": "Co", "category_name": "Education", "tags": "writing", "description": "d",
+               "location": loc, "pub_date": "2026-12-21T14:42:35-05:00"} for n, loc in
+              ((1, "Europe, Latin America, APAC"), (2, "Anywhere in PT, MT, CT, ET in the United States"), (3, "North America"), (4, "Global"), (5, "CET (+/- 3 hours)"))]
+    c = lambda i, text, parent=900: {"objectID": str(i), "parent_id": parent, "story_id": 900, "created_at": "2026-12-02T10:00:00Z", "comment_text": text}
+    comments = {"hits": [
+        c(1, "Learnly (https:&#x2F;&#x2F;learnly.io) | Curriculum Writer | REMOTE (Worldwide) | Full-time<p>Philosophy education. To apply, email jobs [at] learnly [dot] io with your CV."),
+        c(2, 'Acme | <a href="https:&#x2F;&#x2F;acme.com">https:&#x2F;&#x2F;acme.com</a> | Full-Time | Product Designer | REMOTE<p>Apply: <a href="https:&#x2F;&#x2F;acme.com&#x2F;careers&#x2F;long-role-name" rel="nofollow">https:&#x2F;&#x2F;acme.com&#x2F;care...</a> Questions: contact me@acme.com'),
+        c(3, "UsCo | Engineer | REMOTE (US only) | Full-time"), c(4, "EuCo | Engineer | Remote (EU)"), c(5, "Office | Engineer | London | ONSITE"),
+        c(6, "Mixed | Engineer | REMOTE (US, Canada, LATAM)"), c(7, "Tz | Researcher, AI | REMOTE (US Timezones) | $100k"), c(8, "Fl | Engineer | Topeka, KS | REMOTE"),
+        c(9, "Location: Lagos | Remote: yes | Role: Engineer"), c(10, "Is this Company | Engineer | REMOTE still open?", 1), c(11, "Just a remark, remote or not"),
+        c(12, "EuTz | Engineer | Remote (EU time zone)"), c(13, "Wide | Engineer | REMOTE (anywhere in the US)"), c(14, "Amer | Engineer | REMOTE (AMER or EMEA)")]}
+    stories = {"hits": [{"objectID": "901", "title": "Ask HN: Who wants to be hired? (December 2026)"}, {"objectID": "900", "title": "Ask HN: Who is hiring? (December 2026)"},
+                        {"objectID": "800", "title": "Ask HN: Who is hiring? (November 2026)"}]}
+    loc4 = lambda country, city=None: {"city": city, "country": country}
+    fd = lambda i, arr, *places, **k: {"id": i, "title": "Curriculum Specialist", "slug": f"cs-{i}", "company_name": "Buffer", "work_arrangement": arr, "locations": list(places), "posted": now_s, **k}
+    four = {"has_more": False, "jobs": [fd("w", "remote"), fd("c", "remote", loc4("Brazil"), loc4("Chile")), fd("s", "hybrid", loc4("Chile", "Santiago")), fd("co", "remote", loc4("Colombia")),
+                                        fd("de", "remote", loc4("Germany")), fd("old", "remote", posted=now_s - 86400 * 60), {"id": "l", "title": "Locked", "slug": "", "company_name": "", "locked": True}]}
+    sent = []
+
+    def fake(url, data=None, headers=None):
+        sent.append((url, json.loads(data) if data else None, headers or {}))
+        if "4dayweek.io/api/jobs/cs-co" in url:
+            raise OSError("detail page down")
+        d = (idealist if "idealist7" in url else (wttj_text if sent[-1][1]["query"] else wttj_office) if "wttj_jobs" in url else nomads if "workingnomads" in url
+             else stories if "tags=story" in url else comments if "story_900&" in url else {"job": {"description": "**Education** research"}} if "/api/jobs/cs-" in url
+             else four if "4dayweek" in url else None)
+        assert d is not None, f"unexpected {url}"
+        return json.dumps(d).encode()
+    real_get, real_sleep = get, time.sleep
+    get, time.sleep = fake, (lambda s: None)
+    try:
+        FEEDS.clear()
+        run = lambda name: {x["id"].split(":", 1)[1]: x for x in SOURCES[name](cfg)}
+        mode = lambda x: classify_apply_mode(x, cfg)[0]
+        i = run("idealist")
+        assert set(i) == {"w", "un", "think", "ar", "cl"} and FEEDS["Idealist"]["raw_fetched"] == 6, (i, dict(FEEDS))
+        assert i["w"]["url"] == "https://www.idealist.org/en/nonprofit-job/w" and i["w"]["salary"] == "USD 50k–60k / year" and i["w"]["location"] == "Remote, Worldwide"
+        assert i["ar"]["location"] == "Remote, LATAM (Argentina)" and i["cl"]["location"] == "Santiago, Chile" and all(classify(x, cfg)[0] for x in i.values())
+        assert {k: mode(x) for k, x in i.items()} == {"w": "auto", "un": "manual", "think": "manual", "ar": "auto", "cl": "auto"}
+        w = run("wttj")
+        assert set(w) == {"co", "any", "am"} and FEEDS["Welcome to the Jungle"]["raw_fetched"] == 6, w
+        assert w["co"]["location"] == "Remote, LATAM (Colombia)" and w["any"]["location"] == 'Remote, "remote worldwide" (office: United States)' and all(classify(x, cfg)[0] for x in w.values())
+        assert w["any"]["url"] == "https://www.welcometothejungle.com/en/companies/acme/jobs/any_x" and all(h.get("Referer") for u, _, h in sent if "wttj" in u)
+        n = run("workingnomads")
+        assert set(n) == {"1", "4"} and FEEDS["Working Nomads"]["raw_fetched"] == 5 and all(classify(x, cfg)[0] for x in n.values()), n
+        h = run("hn_hiring")
+        assert set(h) == {"1", "2", "6", "7", "14"} and FEEDS["HN Who is hiring"]["raw_fetched"] == 11, (h.keys(), dict(FEEDS))
+        assert (h["1"]["title"], h["1"]["company"], h["1"]["location"], mode(h["1"])) == ("Curriculum Writer", "Learnly", "Remote, Worldwide", "email_draft") and "jobs@learnly.io" in h["1"]["text"]
+        assert (h["2"]["title"], h["2"]["location"], mode(h["2"])) == ("Product Designer", "Remote", "email_draft") and "https://acme.com/careers/long-role-name" in h["2"]["text"]
+        assert mode(h["6"]) == "auto" and not classify(job("ats", "c1", "Curriculum Writer", "Clever", "https://x", "San Francisco, CA, OR Anywhere in the Continental U.S.", "Education"), cfg)[0]
+        assert all(mode({"source": "idealist", "title": "Program Manager", "company": co}) == "manual" for co in
+                   ("UN Women", "UNFPA", "World Health Organization", "International Labour Organization", "Organization of American States",
+                    "RAND", "Brookings", "Atlantic Council", "Center for AI Safety", "Future of Life Institute", "GovAI", "The Future Society", "Institute for Global Affairs"))
+        assert h["6"]["location"] == "Remote, LATAM" and h["14"]["location"] == "Remote, Americas" and classify(h["1"], cfg)[0] and h["1"]["url"].endswith("item?id=1")
+        f = run("fourdayweek")
+        assert {k: x["location"] for k, x in f.items()} == {"w": "Remote, Worldwide", "c": "Remote, Chile", "s": "Santiago, Chile", "co": "Remote, LATAM (Colombia)"}, f
+        assert FEEDS["4 Day Week"]["raw_fetched"] == 6 and "Education" in f["w"]["text"] and all(classify(x, cfg)[0] for x in f.values())
+        assert mode({"source": "ats", "feed": "greenhouse/aclu", "title": "Editor", "company": "x"}) == mode({"source": "wttj", "title": "Editor", "company": "ACLU - National Office"}) == "manual"
+        stories["hits"] = stories["hits"][:1]
+        FEEDS.clear()
+        assert run("hn_hiring") == {} and not FEEDS["HN Who is hiring"]["ok"], "no hiring thread is a failure, not an empty board"
+    finally:
+        get, time.sleep = real_get, real_sleep
+
+
 def _academic_selftest(cfg):
     global get
     acfg = {**cfg, "relocation": True, "relocation_sources": sorted(DEFAULT_RELOCATION_SOURCES)}
@@ -4919,6 +5192,7 @@ def selftest():
     finally:
         get, time.sleep = real_get7, real_sleep7
     _new_sources_selftest(cfg)
+    _remote_intl_selftest(cfg)
     _academic_selftest(cfg)
     with tempfile.TemporaryDirectory() as d:
         r = Path(d)

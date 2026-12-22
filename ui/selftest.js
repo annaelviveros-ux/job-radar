@@ -76,6 +76,15 @@ ok(ui.matches(closedSaved, 'all'), false);
 // new Chilean boards count as Chile even when the card names no place
 ok(ui.matches({ id: 'cl1', title: 'Beca de Doctorado', company: 'ANID', location: '', source: 'anid' }, 'chile'), true);
 ok(ui.matches({ id: 'cl2', title: 'Profesor/a', company: 'Colegio', location: 'Remoto', source: 'talentoalaula' }, 'remote'), true);
+// international remote boards: whole-board remote, except the two that also list on-site Chile posts
+for (const source of ['wttj', 'workingnomads', 'hn_hiring']) ok(ui.matches({ id: source, title: 'Editor', company: 'Co', location: '', source }, 'remote'), true);
+for (const source of ['idealist', 'fourdayweek']) {
+  ok(ui.matches({ id: source, title: 'Editor', company: 'Co', location: 'Remote, Worldwide', source }, 'remote'), true);
+  ok(ui.matches({ id: source, title: 'Editor', company: 'Co', location: 'Santiago, Chile', source }, 'remote'), false);
+  ok(ui.matches({ id: source, title: 'Editor', company: 'Co', location: 'Santiago, Chile', source }, 'chile'), true);
+}
+const labels = eval(s.slice(s.indexOf('const NAMES'), s.indexOf('\n', s.indexOf('const ABOUT'))) + ';({ NAMES, ABOUT })');
+for (const k of ['idealist', 'wttj', 'workingnomads', 'hn_hiring', 'fourdayweek']) ok(!!(labels.NAMES[k] && labels.ABOUT[k]), true);
 ok(ui.matches(closedSaved, 'remote'), false);
 ok(ui.matches(closedNew, 'all'), false);
 ok(ui.matches(openNew, 'all'), true);
